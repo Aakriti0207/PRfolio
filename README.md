@@ -1,57 +1,110 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PRfolio
+
+PRfolio turns your GitHub pull requests into a living open-source portfolio.
 
 ## Project layout
 
-- `frontend/` contains the existing Next.js application.
+- `frontend/` contains the Next.js application.
 - `backend/` contains the separate Express, TypeScript, Prisma, and GitHub OAuth API.
 
-See [backend/README.md](./backend/README.md) for backend setup, environment variables, OAuth callback configuration, database migrations, and the API contract.
+See [backend/README.md](./backend/README.md) for backend environment variables, OAuth callback configuration, database migrations, and the API contract.
 
-## Local frontend API configuration
+## Prerequisites
 
-The frontend reads the backend URL from `NEXT_PUBLIC_API_URL`. Copy
-[`frontend/.env.local.example`](./frontend/.env.local.example) to
-`frontend/.env.local` for local development:
+- Node.js 22 or newer
+- PostgreSQL 16 (or Docker, see below)
+- A GitHub OAuth application for local sign-in
+
+## Local development
+
+1. Start PostgreSQL. With Docker installed:
+
+   ```bash
+   docker compose up -d postgres
+   ```
+
+   Without Docker, create a database matching `DATABASE_URL` manually.
+
+2. Configure and start the backend:
+
+   ```bash
+   cd backend
+   npm ci
+   cp .env.example .env
+   # Fill in the GitHub OAuth credentials, SESSION_SECRET, and TOKEN_ENCRYPTION_KEY.
+   npx prisma migrate dev
+   npm run dev
+   ```
+
+   The API listens on [http://localhost:4000](http://localhost:4000). Its health endpoint is `GET /api/health`.
+
+3. Configure and start the frontend:
+
+   ```bash
+   cd frontend
+   npm ci
+   cp .env.local.example .env.local
+   npm run dev
+   ```
+
+   The app is available at [http://localhost:3000](http://localhost:3000).
+
+### Frontend environment
+
+The frontend reads the backend URL from `NEXT_PUBLIC_API_URL`:
 
 ```bash
 NEXT_PUBLIC_API_URL=http://localhost:4000/api
 ```
 
-The frontend sends requests with credentials enabled so the backend's HTTP-only
-session cookie is used. Never put GitHub tokens or backend secrets in frontend
-environment variables.
+The frontend sends requests with credentials enabled so the backend's HTTP-only session cookie is used. Never put GitHub tokens or backend secrets in frontend environment variables.
 
-## Getting Started
+## Continuous integration
 
-First, run the development server:
+[`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on every pull request and on pushes to `main`:
+
+- **Backend**: `npm ci` → `prisma generate` → type-check → build → tests.
+- **Frontend**: `npm ci` → type-check → lint → production build.
+
+Both jobs use Node.js 22 and need no database or live backend: the backend tests mock Prisma and GitHub, and the frontend build tolerates an unavailable API.
+
+## Docker
+
+A Compose file provides the development database:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up -d postgres
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Application images are also provided:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+# Backend
+docker build -t prfolio-backend ./backend
+docker run --env-file backend/.env -p 4000:4000 prfolio-backend
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# Frontend
+docker build -t prfolio-frontend ./frontend \
+  --build-arg NEXT_PUBLIC_API_URL=http://localhost:4000/api
+docker run -p 3000:3000 prfolio-frontend
+```
 
-## Learn More
+Run `npx prisma migrate deploy` against the target database before starting the backend container. Both images run as an unprivileged user.
 
-To learn more about Next.js, take a look at the following resources:
+## Useful commands
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+# Backend
+cd backend
+npm run lint     # tsc --noEmit over src and tests
+npm test         # vitest, fully offline
+npm run build    # compile to dist/
+npm start        # run the compiled server
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Frontend
+cd frontend
+npx tsc --noEmit
+npm run lint
+npm run build
+npm start
+```
