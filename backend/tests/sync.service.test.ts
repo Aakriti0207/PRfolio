@@ -7,6 +7,8 @@ const { contributionCalendar, gitHubAccount, getGitHubUser, getContributionCalen
   getContributionCalendar: vi.fn(),
 }));
 vi.mock("../src/lib/prisma", () => ({ prisma: { gitHubAccount, contributionCalendar } }));
+// Keep the suite offline: without this the service talks to the real GitHub API with a fake token.
+vi.mock("../src/lib/github", () => ({ getGitHubUser, getContributionCalendar, getAuthoredPullRequests: vi.fn() }));
 import { classifyState, syncContributions, timeToMerge } from "../src/services/sync.service";
 
 describe("pull request synchronization helpers", () => {
