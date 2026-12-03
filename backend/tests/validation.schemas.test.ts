@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { updatePrSchema, updatePublicationSchema } from "../src/schemas/validation.schemas";
+import { publicProfileQuerySchema, updatePrSchema, updatePublicationSchema } from "../src/schemas/validation.schemas";
 
 describe("PR update validation", () => {
   it("rejects unsupported fields", () => {
@@ -21,5 +21,20 @@ describe("Publication update validation", () => {
     expect(() => updatePublicationSchema.parse({ isPublished: "true" })).toThrow();
     expect(() => updatePublicationSchema.parse({})).toThrow();
     expect(() => updatePublicationSchema.parse({ isPublished: true, extra: 123 })).toThrow();
+  });
+});
+
+describe("Public profile query validation", () => {
+  it("defaults to the first page with one page of featured PRs", () => {
+    expect(publicProfileQuerySchema.parse({})).toEqual({ page: 1, limit: 8 });
+  });
+
+  it("coerces string query values", () => {
+    expect(publicProfileQuerySchema.parse({ page: "2", limit: "6" })).toEqual({ page: 2, limit: 6 });
+  });
+
+  it("rejects out-of-range pages and page sizes", () => {
+    expect(() => publicProfileQuerySchema.parse({ page: "0" })).toThrow();
+    expect(() => publicProfileQuerySchema.parse({ limit: "500" })).toThrow();
   });
 });

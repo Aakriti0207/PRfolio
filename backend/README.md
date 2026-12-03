@@ -25,6 +25,10 @@ All JSON responses use `{ "success": true, "data": ... }` or `{ "success": false
 - `GET /api/auth/github`, `GET /api/auth/github/callback`, `GET /api/auth/me`, `POST /api/auth/logout`
 - `POST /api/github/sync`
 - `GET /api/prs`, `GET /api/prs/:id`, `PATCH /api/prs/:id`, `GET /api/prs/stats`
-- `GET /api/profile/:slug`
+- `GET /api/profile/:slug?page=1&limit=8`
+
+`GET /api/profile/:slug` returns one page of featured pull requests (`page`, `limit`, `total`, `pages`) ordered by the
+owner's saved order. `limit` defaults to 8 and is capped at 100. The response also includes the stored contribution
+calendar and `lastSyncedAt`, the timestamp of the most recent successful calendar sync.
 
 Private routes use an HTTP-only session cookie and enforce ownership server-side. Public profiles never return hidden PRs or credentials.

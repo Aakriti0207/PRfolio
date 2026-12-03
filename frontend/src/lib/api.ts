@@ -52,8 +52,10 @@ type ApiFailure = { success: false; error: { code: string; message: string; deta
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
+    // Public profile reads must never be served from the data cache: a cached first byte delays fresh content.
+    cache: init?.cache ?? "no-store",
     credentials: init?.credentials ?? "include",
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...(init?.headers ?? {}) },
   });
   let payload: ApiSuccess<T> | ApiFailure;
   try {
@@ -116,6 +118,8 @@ export type ApiPublicProfile = {
   location: string | null;
   website: string | null;
   contributionGraphVisible: boolean;
+  contributions: ApiContributionDay[];
+  lastSyncedAt: string | null;
   pullRequests: Array<{
     title: string;
     repositoryFullName: string;
@@ -127,11 +131,15 @@ export type ApiPublicProfile = {
     mergedAt: string | null;
     closedAt: string | null;
   }>;
-  contributions: ApiContributionDay[];
+  page: number;
+  limit: number;
+  total: number;
+  pages: number;
 };
 
-export function getPublicProfile(slug: string) {
-  return request<ApiPublicProfile>(`/profile/${encodeURIComponent(slug)}`, { credentials: "omit" });
+export function getPublicProfile(slug: string, options?: { page?: number; limit?: number }) {
+  const query = new URLSearchParams({ page: String(options?.page ?? 1), limit: String(options?.limit ?? 8) });
+  return request<ApiPublicProfile>(`/profile/${encodeURIComponent(slug)}?${query.toString()}`, { credentials: "omit" });
 }
 
 async function getPullRequestPage(page: number) {
