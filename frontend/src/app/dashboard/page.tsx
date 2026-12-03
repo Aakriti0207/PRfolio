@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDownUp, ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, CircleDot,
   CircleHelp, Clock3, Code2, ExternalLink, EyeOff, FolderGit2, GitMerge,
-  GitPullRequest, Globe, Grid2X2, LayoutList, Menu, MoreHorizontal, RefreshCw, Search, Settings2,
+  GitPullRequest, Globe, Grid2X2, LayoutList, LogOut, Menu, MoreHorizontal, RefreshCw, Save, Search, Settings2,
   Star, X,
 } from "lucide-react";
 import {
-  getAllPullRequests, getCurrentUser, getLoginUrl, getStats, logout,
-  reorderFeaturedPullRequests, syncPullRequests, updatePullRequest, updatePublication, type ApiPullRequest, type ApiStats, type ApiUser,
+  getAllPullRequests, getCurrentUser, getLoginUrl, getProfileSettings, getStats, logout,
+  reorderFeaturedPullRequests, syncPullRequests, updateProfileSettings, updatePullRequest, updatePublication, type ApiPullRequest, type ApiStats, type ApiUser,
 } from "../../lib/api";
 
 type PRStatus = "Merged" | "Open" | "Closed";
@@ -77,6 +77,11 @@ export default function Home() {
   const [notice, setNotice] = useState<{ message: string; isError?: boolean } | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
   const [orderAnnouncement, setOrderAnnouncement] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settings, setSettings] = useState({ displayName: "", bio: "", location: "", website: "", profileSlug: "", contributionGraphVisible: true });
+  const [settingsErrors, setSettingsErrors] = useState<{ website?: string; profileSlug?: string }>({});
   // Featured order as last confirmed by the server (id -> displayOrder). Used to roll back a failed save.
   const savedOrderRef = useRef<Map<string, number>>(new Map());
   const pendingOrderRef = useRef<string[] | null>(null);
@@ -249,6 +254,67 @@ export default function Home() {
     await navigator.clipboard.writeText(`${window.location.origin}/${user.profileSlug}`);
     showNotice("Public profile URL copied.");
   }
+  async function openSettings() {
+    if (!user) return;
+    setSettingsLoading(true);
+    setSettingsErrors({});
+    try {
+      const current = await getProfileSettings();
+      setSettings({
+        displayName: current.displayName ?? "",
+        bio: current.bio ?? "",
+        location: current.location ?? "",
+        website: current.website ?? "",
+        profileSlug: current.profileSlug,
+        contributionGraphVisible: current.contributionGraphVisible,
+      });
+      setSettingsOpen(true);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : "Unable to load profile settings.", true);
+    } finally {
+      setSettingsLoading(false);
+    }
+  }
+  async function saveSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSettingsSaving(true);
+    setSettingsErrors({});
+    try {
+      const updated = await updateProfileSettings({
+        displayName: settings.displayName,
+        bio: settings.bio,
+        location: settings.location,
+        website: settings.website,
+        profileSlug: settings.profileSlug,
+        contributionGraphVisible: settings.contributionGraphVisible,
+      });
+      setUser(current => current ? {
+        ...current,
+        displayName: updated.displayName,
+        bio: updated.bio,
+        location: updated.location,
+        website: updated.website,
+        profileSlug: updated.profileSlug,
+      } : current);
+      setSettingsOpen(false);
+      showNotice("Profile settings saved.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to save profile settings.";
+      setSettingsErrors({
+        website: /website/i.test(message) ? message : undefined,
+        profileSlug: /profile url|slug|reserved|in use/i.test(message) ? message : undefined,
+      });
+      showNotice(message, true);
+    } finally {
+      setSettingsSaving(false);
+    }
+  }
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSettingsOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [settingsOpen]);
   function chooseTab(next: "All" | "Featured" | "Hidden", from: "Overview" | "All" | "Featured" | "Hidden" = next) { setNav(from); setTab(next); setExpanded(null); setPinnedOpen(null); }
 
   const sidebar = <>
@@ -257,7 +323,7 @@ export default function Home() {
     <div className="nav-caption">WORKSPACE</div>
     <nav className="nav-list"><button className={`nav-item ${nav === "Overview" ? "active" : ""}`} aria-current={nav === "Overview" ? "page" : undefined} onClick={() => chooseTab("All", "Overview")}><LayoutList size={17}/>Overview</button><button className={`nav-item ${nav === "All" ? "active" : ""}`} aria-current={nav === "All" ? "page" : undefined} onClick={() => chooseTab("All")}><GitPullRequest size={17}/>All PRs<span className="nav-count">{counts.all}</span></button><button className={`nav-item ${nav === "Featured" ? "active" : ""}`} aria-current={nav === "Featured" ? "page" : undefined} onClick={() => chooseTab("Featured")}><Star size={17}/>Featured<span className="nav-count">{counts.featured}</span></button><button className={`nav-item ${nav === "Hidden" ? "active" : ""}`} aria-current={nav === "Hidden" ? "page" : undefined} onClick={() => chooseTab("Hidden")}><EyeOff size={17}/>Hidden<span className="nav-count">{counts.hidden}</span></button></nav>
     <div className="nav-caption profile-caption">PROFILE</div>
-    <nav className="nav-list"><a className="nav-item" href={user ? `/${user.profileSlug}` : "#"} onClick={e => { if (!user) e.preventDefault(); }}><ExternalLink size={17}/>Public profile<ArrowUpRight size={13} className="nav-external"/></a><button className="nav-item" onClick={signOut}><Settings2 size={17}/>Log out</button></nav>
+    <nav className="nav-list"><a className="nav-item" href={user ? `/${user.profileSlug}` : "#"} onClick={e => { if (!user) e.preventDefault(); }}><ExternalLink size={17}/>Public profile<ArrowUpRight size={13} className="nav-external"/></a><button className="nav-item" onClick={() => void openSettings()} disabled={settingsLoading}>{settingsLoading ? <RefreshCw size={17} className="animate-spin"/> : <Settings2 size={17}/>}Profile settings</button><button className="nav-item" onClick={signOut}><LogOut size={17}/>Log out</button></nav>
     <div className="sidebar-bottom"><div className="github-connected"><span className="github-icon"><FolderGit2 size={17}/></span><span><strong>GitHub connected</strong><small>@{user?.githubUsername}</small></span><span className="connected-dot"/></div><div className="sidebar-footnote"><span className="green-dot"/> Live data <span className="foot-sep">·</span> Synced from GitHub</div></div>
   </>;
 
@@ -328,6 +394,54 @@ export default function Home() {
       </div>
     </section>
     <div className="sr-only" role="status" aria-live="polite">{orderAnnouncement}</div>
+    {settingsOpen && (
+      <div className="settings-backdrop" onClick={() => setSettingsOpen(false)}>
+        <form className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={event => event.stopPropagation()} onSubmit={event => void saveSettings(event)}>
+          <header>
+            <div>
+              <h2 id="settings-title">Profile settings</h2>
+              <p>Control what visitors see on your public profile.</p>
+            </div>
+            <button type="button" className="settings-close" onClick={() => setSettingsOpen(false)} aria-label="Close settings"><X size={18}/></button>
+          </header>
+          <div className="settings-grid">
+            <label className="settings-field">
+              <span>Display name</span>
+              <input autoFocus value={settings.displayName} maxLength={80} placeholder={user?.githubUsername} onChange={event => setSettings(current => ({ ...current, displayName: event.target.value }))}/>
+            </label>
+            <label className="settings-field">
+              <span>Profile URL</span>
+              <div className="settings-inline"><span>/</span><input value={settings.profileSlug} maxLength={40} pattern="[A-Za-z0-9-]+" onChange={event => setSettings(current => ({ ...current, profileSlug: event.target.value }))}/></div>
+              {settingsErrors.profileSlug && <small className="settings-error">{settingsErrors.profileSlug}</small>}
+            </label>
+            <label className="settings-field full">
+              <span>Bio</span>
+              <textarea rows={3} maxLength={300} value={settings.bio} placeholder="Open-source contributor" onChange={event => setSettings(current => ({ ...current, bio: event.target.value }))}/>
+            </label>
+            <label className="settings-field">
+              <span>Location</span>
+              <input maxLength={120} value={settings.location} placeholder="City, country" onChange={event => setSettings(current => ({ ...current, location: event.target.value }))}/>
+            </label>
+            <label className="settings-field">
+              <span>Website</span>
+              <input maxLength={200} value={settings.website} placeholder="https://example.com" onChange={event => setSettings(current => ({ ...current, website: event.target.value }))}/>
+              {settingsErrors.website && <small className="settings-error">{settingsErrors.website}</small>}
+            </label>
+            <label className="settings-toggle">
+              <input type="checkbox" checked={settings.contributionGraphVisible} onChange={event => setSettings(current => ({ ...current, contributionGraphVisible: event.target.checked }))}/>
+              <span><strong>Show GitHub contribution graph</strong><small>Visitors see your heatmap and when it was last synced.</small></span>
+            </label>
+          </div>
+          <footer>
+            <span className="settings-hint">Changing the profile URL breaks the old link.</span>
+            <div>
+              <button type="button" className="secondary-button" onClick={() => setSettingsOpen(false)}>Cancel</button>
+              <button type="submit" className="primary-button" disabled={settingsSaving}><Save size={15}/>{settingsSaving ? "Saving…" : "Save changes"}</button>
+            </div>
+          </footer>
+        </form>
+      </div>
+    )}
     {notice && (
       <div className={`toast ${notice.isError ? "toast-error" : ""}`} role="status">
         {notice.isError ? <X size={16} aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}

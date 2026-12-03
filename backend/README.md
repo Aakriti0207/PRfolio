@@ -25,6 +25,15 @@ All JSON responses use `{ "success": true, "data": ... }` or `{ "success": false
 - `GET /api/auth/github`, `GET /api/auth/github/callback`, `GET /api/auth/me`, `POST /api/auth/logout`
 - `POST /api/github/sync`
 - `GET /api/prs`, `GET /api/prs/:id`, `PATCH /api/prs/:id`, `GET /api/prs/stats`
+- `GET /api/profile/me`, `PATCH /api/profile/me`
 - `GET /api/profile/:slug`
 
 Private routes use an HTTP-only session cookie and enforce ownership server-side. Public profiles never return hidden PRs or credentials.
+
+### Profile settings
+
+`GET /api/profile/me` returns the owner's editable profile; `PATCH /api/profile/me` updates any subset of `displayName`, `bio`, `location`, `website`, `profileSlug`, and `contributionGraphVisible`.
+
+- Blank text fields are stored as `null`.
+- `website` accepts `example.com` or a full URL and is stored as a canonical `https` URL; anything unparseable is rejected with `400 INVALID_WEBSITE`.
+- `profileSlug` is lowercased, must match `[a-z0-9-]`, may not shadow a product route, and must be unique (case-insensitive) — otherwise `409 SLUG_TAKEN`. Changing it invalidates the old public link.

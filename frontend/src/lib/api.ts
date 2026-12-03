@@ -143,3 +143,33 @@ export async function getAllPullRequests() {
   const remaining = await Promise.all(Array.from({ length: Math.max(0, firstPage.pages - 1) }, (_, index) => getPullRequestPage(index + 2)));
   return [firstPage, ...remaining].flatMap((page) => page.items);
 }
+
+export type ApiProfileSettings = {
+  id: string;
+  githubUsername: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  location: string | null;
+  website: string | null;
+  profileSlug: string;
+  isPublished: boolean;
+  contributionGraphVisible: boolean;
+};
+
+export type UpdateProfileSettingsInput = {
+  displayName?: string | null;
+  bio?: string | null;
+  location?: string | null;
+  website?: string | null;
+  profileSlug?: string;
+  contributionGraphVisible?: boolean;
+};
+
+export function getProfileSettings() {
+  return request<ApiProfileSettings>("/profile/me");
+}
+
+export function updateProfileSettings(changes: UpdateProfileSettingsInput) {
+  return request<ApiProfileSettings>("/profile/me", { method: "PATCH", body: JSON.stringify(changes) });
+}
