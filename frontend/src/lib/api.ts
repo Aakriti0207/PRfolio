@@ -49,6 +49,13 @@ export type ApiContributionDay = {
 type ApiSuccess<T> = { success: true; data: T };
 type ApiFailure = { success: false; error: { code: string; message: string; details?: unknown } };
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -61,10 +68,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     payload = (await response.json()) as ApiSuccess<T> | ApiFailure;
   } catch {
-    throw new Error(`Backend returned an invalid response (${response.status})`);
+    throw new ApiError(`Backend returned an invalid response (${response.status})`, response.status);
   }
   if (!response.ok || !payload.success) {
-    throw new Error(payload.success ? `Request failed (${response.status})` : payload.error.message);
+    throw new ApiError(
+      payload.success ? `Request failed (${response.status})` : payload.error.message,
+      response.status,
+      payload.success ? undefined : payload.error.code,
+    );
   }
   return payload.data;
 }
@@ -140,6 +151,17 @@ export type ApiPublicProfile = {
 export function getPublicProfile(slug: string, options?: { page?: number; limit?: number }) {
   const query = new URLSearchParams({ page: String(options?.page ?? 1), limit: String(options?.limit ?? 8) });
   return request<ApiPublicProfile>(`/profile/${encodeURIComponent(slug)}?${query.toString()}`, { credentials: "omit" });
+}
+
+export type ApiPublishedProfile = { profileSlug: string; updatedAt: string };
+
+// Used by the sitemap. Cached for a few minutes so a crawler hit does not fan out to Postgres on every request.
+export function getPublishedProfiles() {
+  return request<ApiPublishedProfile[]>("/profile/published", {
+    credentials: "omit",
+    cache: "force-cache",
+    next: { revalidate: 300 },
+  });
 }
 
 async function getPullRequestPage(page: number) {

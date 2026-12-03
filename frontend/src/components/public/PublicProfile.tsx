@@ -20,7 +20,7 @@ type PublicPullRequest = ApiPublicProfile["pullRequests"][number];
 function Status({ state }: { state: PublicPullRequest["state"] }) {
   const Icon = state === "MERGED" ? GitMerge : state === "OPEN" ? GitPullRequest : XCircle;
   const label = state === "MERGED" ? "Merged" : state === "OPEN" ? "Open" : "Closed";
-  return <span className={`public-status ${state.toLowerCase()}`}><Icon size={13} />{label}</span>;
+  return <span className={`public-status ${state.toLowerCase()}`}><Icon size={13} aria-hidden="true" />{label}</span>;
 }
 
 function getPaginationWindow(currentPage: number, totalPages: number): Array<number | "ellipsis"> {
@@ -69,10 +69,14 @@ function ContributionHeatmap({ contributions, lastSyncedAt }: { contributions: A
     return <div className="activity-empty">Contribution activity hasn&apos;t been synced yet.</div>;
   }
 
+  // One labelled image is a far better screen-reader experience than 365 focusable cells. Individual cells keep
+  // their native tooltips for pointer users but are hidden from the accessibility tree.
+  const heatmapLabel = `GitHub contribution activity for ${year}: ${totalContributions} contributions${lastSyncedAt ? `, last synced ${formatDate(lastSyncedAt)}` : ""}`;
+
   return (
-    <div className="public-heatmap" style={{ gridTemplateColumns: heatmapColumns }}>
+    <div className="public-heatmap" role="img" aria-label={heatmapLabel} style={{ gridTemplateColumns: heatmapColumns }}>
       {CONTRIBUTION_WEEKDAY_LABELS.map((label, row) => (
-        <span key={`weekday-${label}`} className="public-heatmap-weekday" style={{ gridColumn: 1, gridRow: row + 2 }}>{label}</span>
+        <span key={`weekday-${label}`} className="public-heatmap-weekday" style={{ gridColumn: 1, gridRow: row + 2 }} aria-hidden="true">{label}</span>
       ))}
       {weeks.map((week, weekIndex) => week.cells.map((cell, rowIndex) => {
         const key = `contribution-${weekIndex}-${rowIndex}`;
@@ -82,9 +86,9 @@ function ContributionHeatmap({ contributions, lastSyncedAt }: { contributions: A
         const available = knownDates.has(cell.date);
         const style = { gridColumn: weekIndex + 2, gridRow: rowIndex + 2, ...(available ? { background: CONTRIBUTION_LEVEL_COLORS[cell.level] ?? CONTRIBUTION_LEVEL_COLORS[0] } : UNAVAILABLE_DAY_STYLE) };
         const tooltip = available ? formatContributionTooltip(cell.date, cell.contributionCount) : `${formatContributionDate(cell.date)}: contribution data unavailable`;
-        return <button key={key} type="button" className="public-heatmap-day" style={style} title={tooltip} aria-label={tooltip} />;
+        return <span key={key} className="public-heatmap-day" style={style} title={tooltip} aria-hidden="true" />;
       }))}
-      <div className="public-heatmap-months" style={{ gridTemplateColumns: heatmapColumns }}>
+      <div className="public-heatmap-months" style={{ gridTemplateColumns: heatmapColumns }} aria-hidden="true">
         {monthLabels.map((label) => (
           <span key={`month-${label.week}-${label.month}`} className="public-heatmap-month" style={{ gridColumn: label.week + 2 }}>{label.month}</span>
         ))}
@@ -93,10 +97,11 @@ function ContributionHeatmap({ contributions, lastSyncedAt }: { contributions: A
         <span>Less</span>
         {[0, 1, 2, 3, 4].map((level) => <i key={`legend-${level}`} style={{ background: CONTRIBUTION_LEVEL_COLORS[level] }} />)}
         <span>More</span>
+        <i className="public-heatmap-unavailable" />
+        <span>No data</span>
       </div>
-      <p className="public-heatmap-summary" style={{ gridColumn: "1 / -1" }}>GitHub activity for {year}: {totalContributions} contributions</p>
-      {lastSyncedAt && <p className="public-heatmap-summary" style={{ gridColumn: "1 / -1" }}>Last synced {formatDate(lastSyncedAt)}</p>}
-      <span className="sr-only">GitHub contribution activity for {year}: {totalContributions} contributions.</span>
+      <p className="public-heatmap-summary" style={{ gridColumn: "1 / -1" }} aria-hidden="true">GitHub activity for {year}: {totalContributions} contributions</p>
+      {lastSyncedAt && <p className="public-heatmap-summary" style={{ gridColumn: "1 / -1" }} aria-hidden="true">Last synced {formatDate(lastSyncedAt)}</p>}
     </div>
   );
 }
@@ -152,8 +157,8 @@ export default function PublicProfile({ slug, initialProfile, error }: PublicPro
   const pullRequests = useMemo(() => profile?.pullRequests ?? [], [profile]);
   const contributions = useMemo(() => profile?.contributions ?? [], [profile]);
 
-  if (error) return <main className="public-page"><div className="public-message"><GitPullRequest size={28}/><h1>Profile unavailable</h1><p>{error}</p></div></main>;
-  if (!profile) return <main className="public-page"><div className="public-message"><div className="public-loader" /><p>Loading profile...</p></div></main>;
+  if (error) return <main className="public-page" id="main-content"><div className="public-message" role="alert"><GitPullRequest size={28} aria-hidden="true"/><h1>Profile unavailable</h1><p>{error}</p></div></main>;
+  if (!profile) return <main className="public-page" id="main-content"><div className="public-message" role="status"><div className="public-loader" /><p>Loading profile...</p></div></main>;
 
   const displayName = profile.displayName || profile.githubUsername || slug;
   const totalPullRequests = profile.total;
@@ -165,30 +170,31 @@ export default function PublicProfile({ slug, initialProfile, error }: PublicPro
   const paginationWindow = getPaginationWindow(currentPage, totalPages);
 
   return <main className="public-page">
+    <a className="skip-link" href="#public-content">Skip to contributions</a>
     <div className="public-grain" />
     <div className="public-layout">
-      <aside className="public-sidebar">
-        <div className="public-avatar-wrap">{profile.avatarUrl ? <img className="public-avatar" src={profile.avatarUrl} alt={`${displayName} GitHub avatar`} /> : <GitPullRequest size={58} />}</div>
+      <aside className="public-sidebar" aria-label="Profile summary">
+        <div className="public-avatar-wrap">{profile.avatarUrl ? <img className="public-avatar" src={profile.avatarUrl} alt={`${displayName} GitHub avatar`} width={140} height={140} decoding="async" fetchPriority="high" referrerPolicy="no-referrer" /> : <GitPullRequest size={58} aria-hidden="true" />}</div>
         <h1>{displayName}</h1>
         <p className="public-handle">@{profile.githubUsername}</p>
         <p className="public-bio">{profile.bio || "Open-source contributor"}</p>
         <div className="public-links">
-          {profile.location && <span><MapPin size={16} />{profile.location}</span>}
-          {profile.website && <a href={profile.website.startsWith("http") ? profile.website : `https://${profile.website}`} target="_blank" rel="noreferrer"><Link2 size={16} />{profile.website.replace(/^https?:\/\//, "")}</a>}
-          <a href={`https://github.com/${profile.githubUsername}`} target="_blank" rel="noreferrer"><GitPullRequest size={16} />View GitHub <ExternalLink size={12} /></a>
+          {profile.location && <span><MapPin size={16} aria-hidden="true" />{profile.location}</span>}
+          {profile.website && <a href={profile.website.startsWith("http") ? profile.website : `https://${profile.website}`} target="_blank" rel="noopener noreferrer"><Link2 size={16} aria-hidden="true" />{profile.website.replace(/^https?:\/\//, "")}<span className="sr-only"> (opens in a new tab)</span></a>}
+          <a href={`https://github.com/${profile.githubUsername}`} target="_blank" rel="noopener noreferrer"><GitPullRequest size={16} aria-hidden="true" />View GitHub <ExternalLink size={12} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>
         </div>
-        <footer className="public-footer"><GitPullRequest size={20} />Built with PRfolio</footer>
+        <footer className="public-footer"><GitPullRequest size={20} aria-hidden="true" />Built with PRfolio</footer>
       </aside>
-      <section className="public-main">
-        <header className="public-heading"><h2>Open Source Contributions</h2><p>Selected pull requests from open-source work across organizations.</p></header>
+      <section className="public-main" id="public-content" tabIndex={-1} aria-labelledby="public-contributions-heading">
+        <header className="public-heading"><h2 id="public-contributions-heading">Open Source Contributions</h2><p>Selected pull requests from open-source work across organizations.</p></header>
         {totalPullRequests === 0 ? <div className="public-empty">No featured contributions have been published yet.</div> : <>
           <div className="public-pr-grid">
             {pullRequests.map((pr) => {
               const [owner, repo] = pr.repositoryFullName.split("/");
               return <article className="public-pr-card" key={`${pr.repositoryFullName}-${pr.number}`}>
                 <div className="public-card-top"><h3>{pr.title}</h3><Status state={pr.state} /></div>
-                <div className="public-repo"><GitPullRequest size={15} />{owner} <span>/</span> {repo}</div>
-                <div className="public-card-bottom"><span className="public-language"><i style={{ background: languageColors[pr.language ?? ""] ?? "#8b96a3" }} />{pr.language || "Other"}</span><span className="public-separator" /><span>#{pr.number}</span><span className="public-separator" /><span><CalendarDays size={13} />{formatDate(pr.createdAtGitHub)}</span><a href={pr.htmlUrl} target="_blank" rel="noreferrer">View PR <ExternalLink size={13} /></a></div>
+                <div className="public-repo"><GitPullRequest size={15} aria-hidden="true" />{owner} <span>/</span> {repo}</div>
+                <div className="public-card-bottom"><span className="public-language"><i style={{ background: languageColors[pr.language ?? ""] ?? "#8b96a3" }} aria-hidden="true" />{pr.language || "Other"}</span><span className="public-separator" /><span>#{pr.number}</span><span className="public-separator" /><span><CalendarDays size={13} aria-hidden="true" /><time dateTime={pr.createdAtGitHub}>{formatDate(pr.createdAtGitHub)}</time></span><a href={pr.htmlUrl} target="_blank" rel="noopener noreferrer">View PR <ExternalLink size={13} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a></div>
               </article>;
             })}
           </div>
@@ -197,17 +203,17 @@ export default function PublicProfile({ slug, initialProfile, error }: PublicPro
               <p className="public-pagination-summary">Showing {firstVisible}–{lastVisible} of {totalPullRequests} pull requests</p>
               <div className="public-pagination-controls">
                 <button type="button" className="public-pagination-button" onClick={() => goToPage(currentPage - 1)} disabled={loadingPage || currentPage <= 1}>← Previous</button>
-                {paginationWindow.map((entry, index) => entry === "ellipsis" ? <span key={`ellipsis-${index}`} className="public-pagination-ellipsis">…</span> : (
-                  <button key={`page-${entry}`} type="button" className={`public-pagination-button public-pagination-page ${entry === currentPage ? "is-active" : ""}`} onClick={() => goToPage(entry)} disabled={loadingPage} aria-current={entry === currentPage ? "page" : undefined}>{entry}</button>
+                {paginationWindow.map((entry, index) => entry === "ellipsis" ? <span key={`ellipsis-${index}`} className="public-pagination-ellipsis" aria-hidden="true">…</span> : (
+                  <button key={`page-${entry}`} type="button" className={`public-pagination-button public-pagination-page ${entry === currentPage ? "is-active" : ""}`} onClick={() => goToPage(entry)} disabled={loadingPage} aria-current={entry === currentPage ? "page" : undefined} aria-label={`Page ${entry}`}>{entry}</button>
                 ))}
                 <button type="button" className="public-pagination-button" onClick={() => goToPage(currentPage + 1)} disabled={loadingPage || currentPage >= totalPages}>Next →</button>
               </div>
             </nav>
           )}
-          {loadingPage && <p className="public-pagination-summary">Loading page…</p>}
-          {pageError && <p className="public-pagination-summary">{pageError} <button type="button" className="public-pagination-button" onClick={() => goToPage(requestedPage)}>Retry</button></p>}
+          {loadingPage && <p className="public-pagination-summary" role="status" aria-live="polite">Loading page…</p>}
+          {pageError && <p className="public-pagination-summary" role="alert">{pageError} <button type="button" className="public-pagination-button" onClick={() => goToPage(requestedPage)}>Retry</button></p>}
         </>}
-        {profile.contributionGraphVisible && <section className="public-activity"><div className="public-activity-heading"><h2>GitHub Contributions</h2><span><i />Shown on profile</span></div><ContributionHeatmap contributions={contributions} lastSyncedAt={profile.lastSyncedAt} /></section>}
+        {profile.contributionGraphVisible && <section className="public-activity" aria-labelledby="public-activity-heading"><div className="public-activity-heading"><h2 id="public-activity-heading">GitHub Contributions</h2><span><i aria-hidden="true" />Shown on profile</span></div><ContributionHeatmap contributions={contributions} lastSyncedAt={profile.lastSyncedAt} /></section>}
       </section>
     </div>
   </main>;

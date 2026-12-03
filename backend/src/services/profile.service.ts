@@ -22,6 +22,9 @@ function refreshContributionsIfStale(userId: string, latestSyncedAt: Date | null
 
 const DEFAULT_PUBLIC_PROFILE_PAGE_SIZE = 8;
 const MAX_PUBLIC_PROFILE_PAGE_SIZE = 100;
+// Search engines only need the addressable published profiles for sitemap generation. Capping the list keeps the
+// response and the generated sitemap small; a larger deployment should split this with generateSitemaps.
+const MAX_SITEMAP_PROFILES = 5000;
 
 export async function getPublicProfile(slug: string, options: { page?: number; limit?: number } = {}) {
   const page = Math.max(1, options.page ?? 1);
@@ -48,4 +51,13 @@ export async function getPublicProfile(slug: string, options: { page?: number; l
   });
   const total = await prisma.pullRequest.count({ where: featuredWhere });
   return { ...profile, contributionGraphVisible, contributions, lastSyncedAt, pullRequests, page, limit, total, pages: Math.ceil(total / limit) };
+}
+
+export async function listPublishedProfiles() {
+  return prisma.user.findMany({
+    where: { isPublished: true },
+    orderBy: { updatedAt: "desc" },
+    take: MAX_SITEMAP_PROFILES,
+    select: { profileSlug: true, updatedAt: true },
+  });
 }

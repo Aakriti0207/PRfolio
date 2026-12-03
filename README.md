@@ -15,11 +15,32 @@ The frontend reads the backend URL from `NEXT_PUBLIC_API_URL`. Copy
 
 ```bash
 NEXT_PUBLIC_API_URL=http://localhost:4000/api
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
+
+`NEXT_PUBLIC_SITE_URL` is the canonical origin used by per-profile `<link rel="canonical">`, Open Graph tags,
+`robots.txt`, and `sitemap.xml`. Set it to the public origin (for example `https://prfolio.app`) in production;
+otherwise those URLs point at `http://localhost:3000`.
 
 The frontend sends requests with credentials enabled so the backend's HTTP-only
 session cookie is used. Never put GitHub tokens or backend secrets in frontend
 environment variables.
+
+## SEO, sharing, and accessibility
+
+- Each published profile has server-rendered `<title>`, description, canonical URL, Open Graph, and Twitter card
+  metadata built from the owner's name, handle, and bio.
+- `/<slug>/opengraph-image` generates a 1200x630 share card with the avatar (when it can be fetched), name, bio,
+  and pull request count. It falls back to initials if the avatar host is slow or unreachable.
+- `ProfilePage`/`Person` JSON-LD is embedded in the profile HTML so search engines can identify the page as a
+  person's portfolio.
+- `sitemap.xml` lists the landing page plus every published profile via `GET /api/profile/published`, revalidated
+  every few minutes. `robots.txt` allows public pages and disallows `/dashboard` and `/api/`.
+- A missing or unpublished profile returns a real `404` instead of a `200` error page.
+- The public profile uses landmark elements, a skip link, labelled sections, `<time>` elements, descriptive
+  link text for new tabs, and a single labelled image for the contribution heatmap instead of 365 focusable cells.
+  Missing calendar days still render as "no data" rather than as confirmed zero-activity days.
+- `manifest.json` includes an SVG app icon for installable PWA use.
 
 ## Getting Started
 
