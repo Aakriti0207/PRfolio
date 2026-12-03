@@ -1,6 +1,7 @@
 import { getAuthoredPullRequests, getContributionCalendar, getGitHubUser, type GitHubContributionDay, type GitHubPullRequestDetails } from "../lib/github";
 import { prisma } from "../lib/prisma";
 import { decrypt } from "./crypto.service";
+import type { Prisma } from "@prisma/client";
 
 export function classifyState(pr: Pick<GitHubPullRequestDetails, "state" | "merged_at">): "MERGED" | "OPEN" | "CLOSED" {
   if (pr.merged_at) return "MERGED";
@@ -56,21 +57,21 @@ export async function syncContributions(userId: string) {
   const from = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
   const to = new Date();
   const contributionDays: GitHubContributionDay[] = await getContributionCalendar(token, githubUser.login, from, to);
+  // The whole calendar is written in a single transaction so a failure partway through cannot leave a mixed snapshot.
+  // A failed run rolls back and keeps the last good calendar days.
+  const operations: Prisma.PrismaPromise<unknown>[] = [];
   let created = 0;
   let updated = 0;
   for (const day of contributionDays) {
     const existing = await prisma.contributionCalendar.findUnique({ where: { userId_date: { userId, date: day.date } } });
-    const data = {
-      contributionCount: day.contributionCount,
-      syncedAt: new Date(),
-    };
-    await prisma.contributionCalendar.upsert({
+    operations.push(prisma.contributionCalendar.upsert({
       where: { userId_date: { userId, date: day.date } },
-      update: data,
-      create: { userId, date: day.date, ...data },
-    });
+      update: { contributionCount: day.contributionCount, syncedAt: new Date() },
+      create: { userId, date: day.date, contributionCount: day.contributionCount, syncedAt: new Date() },
+    }));
     if (existing) updated += 1;
     else created += 1;
   }
+  await prisma.$transaction(operations);
   return { fetched: contributionDays.length, created, updated, syncedAt: new Date() };
 }
