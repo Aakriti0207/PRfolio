@@ -88,6 +88,9 @@ model PullRequest {
   closedAt         DateTime?
   featured         Boolean          @default(false)
   hidden           Boolean          @default(false)
+  // Set when a complete sync no longer finds this pull request on GitHub. Kept instead of deleted so the
+  // owner's featured/hidden/order choices survive a transfer or a temporary removal.
+  unavailable      Boolean          @default(false)
   displayOrder     Int              @default(0)
   lastSyncedAt     DateTime         @default(now())
   createdAt        DateTime         @default(now())
@@ -97,4 +100,5 @@ model PullRequest {
   @@unique([userId, githubId])
   @@index([userId, state])
   @@index([userId, featured, displayOrder])
+  @@index([userId, unavailable])
 }

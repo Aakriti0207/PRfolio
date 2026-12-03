@@ -116,7 +116,7 @@ describe("profile service", () => {
       },
       select: expect.objectContaining({
         pullRequests: expect.objectContaining({
-          where: { featured: true, hidden: false },
+          where: { featured: true, hidden: false, unavailable: false },
         }),
       }),
     }));
