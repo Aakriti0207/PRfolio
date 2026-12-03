@@ -6,6 +6,8 @@ const { contributionCalendar, gitHubAccount, getGitHubUser, getContributionCalen
   getGitHubUser: vi.fn(),
   getContributionCalendar: vi.fn(),
 }));
+// Mock the GitHub module so the suite never reaches the network; the helpers below define every response.
+vi.mock("../src/lib/github", () => ({ getAuthoredPullRequests: vi.fn(), getGitHubUser, getContributionCalendar }));
 vi.mock("../src/lib/prisma", () => ({ prisma: { gitHubAccount, contributionCalendar } }));
 import { classifyState, syncContributions, timeToMerge } from "../src/services/sync.service";
 
@@ -63,6 +65,13 @@ describe("contribution synchronization", () => {
     getContributionCalendar.mockRejectedValue(new Error("GitHub contribution calendar failed: Bad credentials"));
 
     await expect(syncContributions("user-1")).rejects.toThrow("Bad credentials");
+    expect(contributionCalendar.upsert).not.toHaveBeenCalled();
+  });
+
+  it("rejects accounts without a connected GitHub account", async () => {
+    gitHubAccount.findUnique.mockResolvedValue(null);
+
+    await expect(syncContributions("user-1")).rejects.toThrow("No connected GitHub account");
     expect(contributionCalendar.upsert).not.toHaveBeenCalled();
   });
 });
