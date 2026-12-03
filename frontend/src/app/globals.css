@@ -248,3 +248,9 @@
 
 /* Dashboard list rows on phones: .pr-primary was auto-placed into the 25px icon column because the status badge and menu are pinned to columns 2 and 3. Pin it to the middle column. */
 @media(max-width:680px){.pr-row>.pr-primary{grid-column:2;grid-row:1}}
+
+/* Accessibility: a keyboard-first skip link to the public profile's contribution list. */
+.skip-link{position:absolute;left:16px;top:-56px;z-index:100;padding:10px 14px;border-radius:8px;background:var(--green);color:#0b110d;font-size:12px;font-weight:700;text-decoration:none;transition:top .15s}
+.skip-link:focus{top:16px}
+.public-heatmap-unavailable{background:transparent!important;box-shadow:inset 0 0 0 1px #2a2f37}
+#public-content:focus{outline:2px solid #8ed7a0;outline-offset:4px}

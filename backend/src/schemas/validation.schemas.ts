@@ -17,3 +17,7 @@ export const listPrsSchema = z.object({
   sort: z.enum(["createdAtGitHub", "mergedAt", "updatedAtGitHub", "timeToMerge"]).default("createdAtGitHub"),
   order: z.enum(["asc", "desc"]).default("desc"),
 });
+export const publicProfileQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(8),
+});

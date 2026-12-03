@@ -20,17 +20,44 @@ function refreshContributionsIfStale(userId: string, latestSyncedAt: Date | null
     .finally(() => refreshing.delete(userId));
 }
 
-export async function getPublicProfile(slug: string) {
+const DEFAULT_PUBLIC_PROFILE_PAGE_SIZE = 8;
+const MAX_PUBLIC_PROFILE_PAGE_SIZE = 100;
+// Search engines only need the addressable published profiles for sitemap generation. Capping the list keeps the
+// response and the generated sitemap small; a larger deployment should split this with generateSitemaps.
+const MAX_SITEMAP_PROFILES = 5000;
+
+export async function getPublicProfile(slug: string, options: { page?: number; limit?: number } = {}) {
+  const page = Math.max(1, options.page ?? 1);
+  const limit = Math.min(MAX_PUBLIC_PROFILE_PAGE_SIZE, Math.max(1, options.limit ?? DEFAULT_PUBLIC_PROFILE_PAGE_SIZE));
   const user = await prisma.user.findFirst({
     where: { profileSlug: { equals: slug, mode: "insensitive" }, isPublished: true },
-    select: { id: true, githubUsername: true, displayName: true, avatarUrl: true, bio: true, location: true, website: true, contributionGraphVisible: true, pullRequests: { where: { featured: true, hidden: false }, orderBy: [{ displayOrder: "asc" }, { createdAtGitHub: "desc" }], select: { title: true, repositoryFullName: true, state: true, language: true, number: true, htmlUrl: true, createdAtGitHub: true, mergedAt: true, closedAt: true } }, contributionCalendars: { orderBy: { date: "asc" }, select: { date: true, contributionCount: true, syncedAt: true } } },
+    select: { id: true, githubUsername: true, displayName: true, avatarUrl: true, bio: true, location: true, website: true, contributionGraphVisible: true },
   });
   if (!user) return null;
-  const { id, contributionGraphVisible, contributionCalendars, ...profile } = user;
-  if (contributionGraphVisible) {
-    const latest = contributionCalendars.reduce<Date | null>((max, day) => (!max || day.syncedAt > max ? day.syncedAt : max), null);
-    refreshContributionsIfStale(id, latest);
-  }
+  const { id, contributionGraphVisible, ...profile } = user;
+  const contributionCalendars = contributionGraphVisible
+    ? await prisma.contributionCalendar.findMany({ where: { userId: id }, orderBy: { date: "asc" }, select: { date: true, contributionCount: true, syncedAt: true } })
+    : [];
+  const lastSyncedAt = contributionGraphVisible ? contributionCalendars.reduce<Date | null>((max, day) => (!max || day.syncedAt > max ? day.syncedAt : max), null) : null;
+  if (contributionGraphVisible) refreshContributionsIfStale(id, lastSyncedAt);
   const contributions = contributionGraphVisible ? contributionCalendars.map(({ date, contributionCount }) => ({ date, contributionCount })) : [];
-  return { ...profile, contributionGraphVisible, contributions };
+  const featuredWhere = { userId: id, featured: true, hidden: false };
+  const pullRequests = await prisma.pullRequest.findMany({
+    where: featuredWhere,
+    orderBy: [{ displayOrder: "asc" as const }, { createdAtGitHub: "desc" as const }, { id: "asc" as const }],
+    skip: (page - 1) * limit,
+    take: limit,
+    select: { title: true, repositoryFullName: true, state: true, language: true, number: true, htmlUrl: true, createdAtGitHub: true, mergedAt: true, closedAt: true },
+  });
+  const total = await prisma.pullRequest.count({ where: featuredWhere });
+  return { ...profile, contributionGraphVisible, contributions, lastSyncedAt, pullRequests, page, limit, total, pages: Math.ceil(total / limit) };
+}
+
+export async function listPublishedProfiles() {
+  return prisma.user.findMany({
+    where: { isPublished: true },
+    orderBy: { updatedAt: "desc" },
+    take: MAX_SITEMAP_PROFILES,
+    select: { profileSlug: true, updatedAt: true },
+  });
 }

@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 
-const { userUpdate, userFindFirst, sessionFindUnique } = vi.hoisted(() => ({
+const { userUpdate, userFindFirst, sessionFindUnique, contributionDayFindMany, pullRequestFindMany, pullRequestCount } = vi.hoisted(() => ({
   userUpdate: vi.fn(),
   userFindFirst: vi.fn(),
   sessionFindUnique: vi.fn(),
+  contributionDayFindMany: vi.fn(),
+  pullRequestFindMany: vi.fn(),
+  pullRequestCount: vi.fn(),
 }));
 
 vi.mock("../src/lib/prisma", () => ({
@@ -15,6 +18,13 @@ vi.mock("../src/lib/prisma", () => ({
     },
     session: {
       findUnique: sessionFindUnique,
+    },
+    contributionCalendar: {
+      findMany: contributionDayFindMany,
+    },
+    pullRequest: {
+      findMany: pullRequestFindMany,
+      count: pullRequestCount,
     },
   },
 }));
@@ -96,29 +106,41 @@ describe("public profile publication controller", () => {
 });
 
 describe("profile service", () => {
+  const storedUser = {
+    id: "user-1",
+    githubUsername: "Aakriti0207",
+    displayName: "Aakriti",
+    avatarUrl: null,
+    bio: null,
+    location: null,
+    website: null,
+    contributionGraphVisible: true,
+  };
+
   beforeEach(() => {
     userFindFirst.mockReset();
+    contributionDayFindMany.mockReset();
+    pullRequestFindMany.mockReset();
+    pullRequestCount.mockReset();
   });
 
-  it("reads only a published profile and featured visible contributions", async () => {
-    userFindFirst.mockResolvedValue({
-      githubUsername: "Aakriti0207",
-      profileSlug: "Aakriti0207",
-      pullRequests: [],
-    });
+  it("reads only a published profile and hides hidden pull requests", async () => {
+    userFindFirst.mockResolvedValue(storedUser);
+    contributionDayFindMany.mockResolvedValue([]);
+    pullRequestFindMany.mockResolvedValue([]);
+    pullRequestCount.mockResolvedValue(0);
 
     const result = await getPublicProfile("aakriti0207");
 
-    expect(userFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+    expect(userFindFirst).toHaveBeenCalledWith({
       where: {
         profileSlug: { equals: "aakriti0207", mode: "insensitive" },
         isPublished: true,
       },
-      select: expect.objectContaining({
-        pullRequests: expect.objectContaining({
-          where: { featured: true, hidden: false },
-        }),
-      }),
+      select: expect.any(Object),
+    });
+    expect(pullRequestFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: "user-1", featured: true, hidden: false },
     }));
     expect(result).not.toBeNull();
   });
@@ -127,35 +149,56 @@ describe("profile service", () => {
     userFindFirst.mockResolvedValue(null);
 
     const result = await getPublicProfile("unpublished-user");
+
     expect(result).toBeNull();
+    expect(pullRequestFindMany).not.toHaveBeenCalled();
   });
 
-  it("returns stored contribution days for a published profile", async () => {
-    userFindFirst.mockResolvedValue({
-      githubUsername: "Aakriti0207",
-      profileSlug: "Aakriti0207",
-      contributionGraphVisible: true,
-      pullRequests: [],
-      contributionCalendars: [{ date: "2026-01-01T00:00:00Z", contributionCount: 2 }],
-    });
+  it("returns stored contribution days and the last sync time", async () => {
+    const syncedAt = new Date("2026-01-02T00:00:00Z");
+    userFindFirst.mockResolvedValue(storedUser);
+    contributionDayFindMany.mockResolvedValue([{ date: "2026-01-01", contributionCount: 2, syncedAt }]);
+    pullRequestFindMany.mockResolvedValue([]);
+    pullRequestCount.mockResolvedValue(0);
 
     const result = await getPublicProfile("Aakriti0207");
 
-    expect(result?.contributions).toEqual([{ date: "2026-01-01T00:00:00Z", contributionCount: 2 }]);
+    expect(result?.contributions).toEqual([{ date: "2026-01-01", contributionCount: 2 }]);
+    expect(result?.lastSyncedAt).toEqual(syncedAt);
   });
 
   it("returns no contribution days when the graph is hidden by the profile owner", async () => {
-    userFindFirst.mockResolvedValue({
-      githubUsername: "Aakriti0207",
-      profileSlug: "Aakriti0207",
-      contributionGraphVisible: false,
-      pullRequests: [],
-      contributionCalendars: [{ date: "2026-01-01T00:00:00Z", contributionCount: 2 }],
-    });
+    userFindFirst.mockResolvedValue({ ...storedUser, contributionGraphVisible: false });
+    pullRequestFindMany.mockResolvedValue([]);
+    pullRequestCount.mockResolvedValue(0);
 
     const result = await getPublicProfile("Aakriti0207");
 
     expect(result?.contributions).toEqual([]);
+    expect(result?.lastSyncedAt).toBeNull();
+    expect(contributionDayFindMany).not.toHaveBeenCalled();
+  });
+
+  it("pages featured pull requests in the owner's saved order", async () => {
+    userFindFirst.mockResolvedValue(storedUser);
+    contributionDayFindMany.mockResolvedValue([]);
+    pullRequestFindMany.mockResolvedValue([{ title: "Second page PR" }]);
+    pullRequestCount.mockResolvedValue(10);
+
+    const result = await getPublicProfile("Aakriti0207", { page: 2, limit: 8 });
+
+    expect(pullRequestFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      orderBy: [{ displayOrder: "asc" }, { createdAtGitHub: "desc" }, { id: "asc" }],
+      skip: 8,
+      take: 8,
+    }));
+    expect(result).toMatchObject({
+      page: 2,
+      limit: 8,
+      total: 10,
+      pages: 2,
+      pullRequests: [{ title: "Second page PR" }],
+    });
   });
 });
 
