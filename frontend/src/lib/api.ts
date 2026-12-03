@@ -128,6 +128,7 @@ export type ApiPublicProfile = {
     closedAt: string | null;
   }>;
   contributions: ApiContributionDay[];
+  lastSyncedAt: string | null;
 };
 
 export function getPublicProfile(slug: string) {

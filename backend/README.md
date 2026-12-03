@@ -28,3 +28,23 @@ All JSON responses use `{ "success": true, "data": ... }` or `{ "success": false
 - `GET /api/profile/:slug`
 
 Private routes use an HTTP-only session cookie and enforce ownership server-side. Public profiles never return hidden PRs or credentials.
+
+`GET /api/profile/:slug` returns the profile, the stored contribution calendar passed to the heatmap, and `lastSyncedAt`,
+the timestamp of the most recent successful calendar sync (`null` when the graph is hidden or never synced).
+
+## Contribution calendar refresh
+
+Published profiles with `contributionGraphVisible` turned on are refreshed by a scheduled job instead of waiting for a
+public profile view. The job lives in `src/jobs/contribution-sync.job.ts` and is started from `src/server.ts`:
+
+- It refreshes once on startup and then ticks hourly, asking `refreshEligibleProfiles()` to sync any eligible profile
+  whose last successful sync is older than `CONTRIBUTION_REFRESH_MS` (24 hours), so each profile syncs about once a day.
+- A profile that is unpublished, has the graph hidden, or synced recently is skipped without calling GitHub.
+- Each calendar write runs in one Prisma transaction. A failed run rolls back and keeps the last complete calendar, logs
+  the failure reason (never the token), and backs off before retrying so GitHub rate limits are respected.
+- Manual **Sync GitHub** (`POST /api/github/sync`) still works the same way and reuses the same `syncContributions()`.
+
+The scheduler is in-process, so run the API as a single instance, or make sure only one instance performs the refresh in
+a multi-instance deployment. To schedule refreshes outside the process instead, stop starting the job and invoke
+`refreshEligibleProfiles()` from your platform's cron/worker entry point.
+
