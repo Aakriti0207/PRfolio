@@ -8,4 +8,4 @@ export const authRouter = Router();
 authRouter.get("/github", authRateLimit, startOAuth);
 authRouter.get("/github/callback", authRateLimit, finishOAuth);
 authRouter.get("/me", requireAuth, me);
-authRouter.post("/logout", requireTrustedOrigin, requireAuth, logout);
+authRouter.post("/logout", requireTrustedOrigin, logout);
