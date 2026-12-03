@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+coverage
+.env
+.env.*
+!.env.local.example
+.git
+README.md
+Dockerfile

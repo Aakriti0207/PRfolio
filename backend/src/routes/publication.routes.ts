@@ -4,4 +4,4 @@ import { requireAuth } from "../middleware/auth.middleware";
 import { requireTrustedOrigin } from "../middleware/csrf.middleware";
 
 export const publicationRouter = Router();
-publicationRouter.patch("/", requireAuth, requireTrustedOrigin, updatePublication);
+publicationRouter.patch("/", requireTrustedOrigin, requireAuth, updatePublication);
