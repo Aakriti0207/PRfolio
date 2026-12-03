@@ -28,3 +28,13 @@ All JSON responses use `{ "success": true, "data": ... }` or `{ "success": false
 - `GET /api/profile/:slug`
 
 Private routes use an HTTP-only session cookie and enforce ownership server-side. Public profiles never return hidden PRs or credentials.
+
+## GitHub synchronization
+
+`POST /api/github/sync` refreshes pull requests and the contribution calendar in parallel. The response reports what was written and includes `warnings` when only one half succeeded; the request fails with 502 only when both halves fail.
+
+- Every GitHub request is bounded by a 15 second timeout. Transient failures (5xx, 429, secondary rate limits) are retried up to 3 attempts with a short bounded backoff, honouring `Retry-After` / `x-ratelimit-reset` when the reset is close enough to wait for.
+- Pull request details are fetched with bounded concurrency (5 at a time). The base repository is read from the details response, so a sync makes one request per pull request instead of two.
+- Syncs are incremental: the search response carries `updated_at`, and pull requests whose stored `updated_at` has not changed skip the details request entirely.
+- A complete sync marks stored pull requests that GitHub no longer returns as `unavailable` instead of deleting them, which preserves featured/hidden/order curation. Unavailable pull requests are excluded from the dashboard, stats, and the public profile.
+- The contribution calendar is written in a single transaction, so a failed run keeps the last complete calendar.

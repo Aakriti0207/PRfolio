@@ -8,6 +8,7 @@ type ListParams = z.infer<typeof listPrsSchema>;
 export async function listPrs(userId: string, params: ListParams) {
   const where = {
     userId,
+    unavailable: false,
     ...(params.state ? { state: params.state } : {}),
     ...(params.repository ? { repositoryFullName: { contains: params.repository, mode: "insensitive" as const } } : {}),
     ...(params.language ? { language: { equals: params.language, mode: "insensitive" as const } } : {}),
@@ -27,7 +28,7 @@ export const getOwnedPr = (userId: string, id: string) => prisma.pullRequest.fin
 
 // Featured PRs shown on the public profile: featured and not hidden. Ordered by displayOrder,
 // the same ordering the public profile query uses.
-const publicFeaturedWhere = (userId: string) => ({ userId, featured: true, hidden: false });
+const publicFeaturedWhere = (userId: string) => ({ userId, featured: true, hidden: false, unavailable: false });
 const publicFeaturedOrderBy = [{ displayOrder: "asc" as const }, { createdAtGitHub: "desc" as const }, { id: "asc" as const }];
 
 // displayOrder for a PR that is being featured now, so it lands at the end of the featured list.
@@ -54,13 +55,14 @@ export async function reorderFeatured(userId: string, ids: string[]) {
 }
 
 export async function getStats(userId: string) {
+  const owned = { userId, unavailable: false };
   const [total, featured, hidden, merged, open, closed] = await Promise.all([
-    prisma.pullRequest.count({ where: { userId } }),
-    prisma.pullRequest.count({ where: { userId, featured: true } }),
-    prisma.pullRequest.count({ where: { userId, hidden: true } }),
-    prisma.pullRequest.count({ where: { userId, state: "MERGED" } }),
-    prisma.pullRequest.count({ where: { userId, state: "OPEN" } }),
-    prisma.pullRequest.count({ where: { userId, state: "CLOSED" } }),
+    prisma.pullRequest.count({ where: owned }),
+    prisma.pullRequest.count({ where: { ...owned, featured: true } }),
+    prisma.pullRequest.count({ where: { ...owned, hidden: true } }),
+    prisma.pullRequest.count({ where: { ...owned, state: "MERGED" } }),
+    prisma.pullRequest.count({ where: { ...owned, state: "OPEN" } }),
+    prisma.pullRequest.count({ where: { ...owned, state: "CLOSED" } }),
   ]);
   return { total, featured, hidden, merged, open, closed };
 }

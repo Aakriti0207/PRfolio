@@ -43,8 +43,8 @@ describe("featured PR reordering service", () => {
 
     expect(result).toEqual([{ id: "a", displayOrder: 0 }, { id: "c", displayOrder: 1 }, { id: "b", displayOrder: 2 }]);
     expect(updateMany).toHaveBeenCalledTimes(2);
-    expect(updateMany).toHaveBeenCalledWith({ where: { id: "c", userId: "user-1", featured: true, hidden: false }, data: { displayOrder: 1 } });
-    expect(updateMany).toHaveBeenCalledWith({ where: { id: "b", userId: "user-1", featured: true, hidden: false }, data: { displayOrder: 2 } });
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: "c", userId: "user-1", featured: true, hidden: false, unavailable: false }, data: { displayOrder: 1 } });
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: "b", userId: "user-1", featured: true, hidden: false, unavailable: false }, data: { displayOrder: 2 } });
   });
 
   it("normalizes PRs that all share the default displayOrder of 0", async () => {
@@ -61,7 +61,7 @@ describe("featured PR reordering service", () => {
 
     await reorderFeatured("user-1", ["a"]);
 
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "user-1", featured: true, hidden: false } }));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "user-1", featured: true, hidden: false, unavailable: false } }));
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -85,7 +85,7 @@ describe("featured PR reordering service", () => {
   it("puts a newly featured PR after the last featured position", async () => {
     aggregate.mockResolvedValue({ _max: { displayOrder: 4 } });
     await expect(nextFeaturedOrder("user-1")).resolves.toBe(5);
-    expect(aggregate).toHaveBeenCalledWith({ where: { userId: "user-1", featured: true, hidden: false }, _max: { displayOrder: true } });
+    expect(aggregate).toHaveBeenCalledWith({ where: { userId: "user-1", featured: true, hidden: false, unavailable: false }, _max: { displayOrder: true } });
 
     aggregate.mockResolvedValue({ _max: { displayOrder: null } });
     await expect(nextFeaturedOrder("user-1")).resolves.toBe(0);
@@ -132,7 +132,7 @@ describe("featured order API", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ success: true, data: { items: [{ id: "b", displayOrder: 0 }, { id: "a", displayOrder: 1 }] } });
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "user-7", featured: true, hidden: false } }));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "user-7", featured: true, hidden: false, unavailable: false } }));
   });
 
   it("does not let a user reorder another user's PRs", async () => {
