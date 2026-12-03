@@ -248,3 +248,29 @@
 
 /* Dashboard list rows on phones: .pr-primary was auto-placed into the 25px icon column because the status badge and menu are pinned to columns 2 and 3. Pin it to the middle column. */
 @media(max-width:680px){.pr-row>.pr-primary{grid-column:2;grid-row:1}}
+/* Profile settings dialog */
+.settings-backdrop{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(4,6,8,.74);backdrop-filter:blur(6px)}
+.settings-dialog{width:min(640px,100%);max-height:calc(100vh - 48px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.55);color:var(--text)}
+.settings-dialog>header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px 16px;border-bottom:1px solid var(--line-soft)}
+.settings-dialog h2{margin:0;font-family:var(--font-display);font-size:20px;letter-spacing:-.01em}
+.settings-dialog header p{margin:6px 0 0;color:var(--muted);font-size:12px}
+.settings-close{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--muted)}
+.settings-close:hover{color:var(--text);border-color:var(--dim)}
+.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:20px 24px}
+.settings-field{display:flex;flex-direction:column;gap:7px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.settings-field.full{grid-column:1/-1}
+.settings-field input,.settings-field textarea{width:100%;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 12px;font-size:13px;letter-spacing:normal;text-transform:none;resize:vertical}
+.settings-field input:focus-visible,.settings-field textarea:focus-visible{border-color:var(--green-strong)}
+.settings-inline{display:flex;align-items:center;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding-left:12px;color:var(--dim);font-family:var(--font-mono)}
+.settings-inline input{border:0;background:transparent;border-radius:0;font-family:var(--font-mono)}
+.settings-error{color:#ff9b9b;font-size:11px;letter-spacing:normal;text-transform:none}
+.settings-toggle{grid-column:1/-1;display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line-soft);border-radius:12px;background:var(--panel-2);cursor:pointer}
+.settings-toggle input{width:16px;height:16px;margin-top:2px;accent-color:var(--green-strong)}
+.settings-toggle span{display:flex;flex-direction:column;gap:3px}
+.settings-toggle strong{font-size:13px;font-weight:600}
+.settings-toggle small{color:var(--muted);font-size:12px}
+.settings-dialog>footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 24px 22px;border-top:1px solid var(--line-soft);flex-wrap:wrap}
+.settings-hint{color:var(--dim);font-size:11px}
+.settings-dialog footer>div{display:flex;gap:10px;margin-left:auto}
+@media (max-width:640px){.settings-grid{grid-template-columns:1fr;padding:16px}.settings-dialog>header,.settings-dialog>footer{padding-left:16px;padding-right:16px}}
+
