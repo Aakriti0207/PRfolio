@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ExternalLink, Link2, MapPin, GitMerge, GitPullRequest, XCircle } from "lucide-react";
 import { getPublicProfile, type ApiContributionDay, type ApiPublicProfile } from "../../lib/api";
-import { buildContributionWeeks, formatContributionTooltip, getContributionYear } from "../../lib/contributions";
+import { buildContributionWeeks, formatContributionDate, formatContributionTooltip, getContributionYear } from "../../lib/contributions";
 
 const languageColors: Record<string, string> = { Rust: "#d48b4f", Dart: "#5ba9df", TypeScript: "#4b8cc8", JavaScript: "#d9b84b", Python: "#5b8fbd", Go: "#4dbea0" };
 const formatDate = (value: string) => new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -13,6 +13,7 @@ const CONTRIBUTION_VIEWPORT_QUERY = "(min-width: 640px)";
 const CONTRIBUTION_WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CONTRIBUTION_LEVEL_COLORS: Record<number, string> = { 0: "#16181d", 1: "#0e4429", 2: "#006d32", 3: "#26a641", 4: "#39d353" };
 const CONTRIBUTION_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const UNAVAILABLE_DAY_STYLE = { background: "transparent", boxShadow: "inset 0 0 0 1px #2a2f37" };
 
 function Status({ state }: { state: ApiPublicProfile["pullRequests"][number]["state"] }) {
   const Icon = state === "MERGED" ? GitMerge : state === "OPEN" ? GitPullRequest : XCircle;
@@ -46,12 +47,14 @@ function getPaginationWindow(currentPage: number, totalPages: number): Array<num
   return pageWindow;
 }
 
-function ContributionHeatmap({ contributions }: { contributions: ApiContributionDay[] }) {
+function ContributionHeatmap({ contributions, lastSyncedAt }: { contributions: ApiContributionDay[]; lastSyncedAt: string | null }) {
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     for (const day of contributions) map.set(day.date, day.contributionCount ?? 0);
     return map;
   }, [contributions]);
+  // Days missing from the stored calendar are shown as unavailable rather than as a confirmed zero-activity day.
+  const knownDates = useMemo(() => new Set(contributions.map((day) => day.date)), [contributions]);
   const year = useMemo(() => getContributionYear(contributions), [contributions]);
   const weeks = useMemo(() => buildContributionWeeks(year, counts), [year, counts]);
   const monthLabels = useMemo(() => {
@@ -82,16 +85,15 @@ function ContributionHeatmap({ contributions }: { contributions: ApiContribution
         <span key={`weekday-${label}`} className="public-heatmap-weekday" style={{ gridColumn: 1, gridRow: row + 2 }}>{label}</span>
       ))}
       {weeks.map((week, weekIndex) => week.cells.map((cell, rowIndex) => {
-        const level = cell ? cell.level : 0;
-        const contributionCount = cell?.contributionCount ?? 0;
-        const background = CONTRIBUTION_LEVEL_COLORS[level] ?? CONTRIBUTION_LEVEL_COLORS[0];
-        const tooltip = cell ? formatContributionTooltip(cell.date, contributionCount) : formatContributionTooltip("", contributionCount);
         const key = `contribution-${weekIndex}-${rowIndex}`;
         if (!cell) {
-          return <span key={key} className="public-heatmap-day" style={{ gridColumn: weekIndex + 2, gridRow: rowIndex + 2, background }} aria-hidden="true" />;
+          return <span key={key} className="public-heatmap-day" style={{ gridColumn: weekIndex + 2, gridRow: rowIndex + 2, background: CONTRIBUTION_LEVEL_COLORS[0] }} aria-hidden="true" />;
         }
+        const available = knownDates.has(cell.date);
+        const style = { gridColumn: weekIndex + 2, gridRow: rowIndex + 2, ...(available ? { background: CONTRIBUTION_LEVEL_COLORS[cell.level] ?? CONTRIBUTION_LEVEL_COLORS[0] } : UNAVAILABLE_DAY_STYLE) };
+        const tooltip = available ? formatContributionTooltip(cell.date, cell.contributionCount) : `${formatContributionDate(cell.date)}: contribution data unavailable`;
         return (
-          <button key={key} type="button" className="public-heatmap-day" style={{ gridColumn: weekIndex + 2, gridRow: rowIndex + 2, background }} title={tooltip} aria-label={tooltip}>
+          <button key={key} type="button" className="public-heatmap-day" style={style} title={tooltip} aria-label={tooltip}>
           </button>
         );
       }))}
@@ -106,6 +108,7 @@ function ContributionHeatmap({ contributions }: { contributions: ApiContribution
         <span>More</span>
       </div>
       <p className="public-heatmap-summary" style={{ gridColumn: "1 / -1" }}>GitHub activity for {year}: {totalContributions} contributions</p>
+      {lastSyncedAt && <p className="public-heatmap-summary" style={{ gridColumn: "1 / -1" }}>Last synced {formatDate(lastSyncedAt)}</p>}
       <span className="sr-only">GitHub contribution activity for {year}: {totalContributions} contributions.</span>
     </div>
   );
@@ -187,7 +190,7 @@ export default function PublicProfilePage({ params }: { params: Promise<{ slug: 
             </nav>
           )}
         </>}
-        {profile.contributionGraphVisible && <section className="public-activity"><div className="public-activity-heading"><h2>GitHub Contributions</h2><span><i />Shown on profile</span></div>{contributions.length === 0 ? <div className="activity-empty">Contribution activity hasn&apos;t been synced yet.</div> : <ContributionHeatmap contributions={contributions} />}</section>}
+        {profile.contributionGraphVisible && <section className="public-activity"><div className="public-activity-heading"><h2>GitHub Contributions</h2><span><i />Shown on profile</span></div>{contributions.length === 0 ? <div className="activity-empty">Contribution activity hasn&apos;t been synced yet.</div> : <ContributionHeatmap contributions={contributions} lastSyncedAt={profile.lastSyncedAt} />}</section>}
       </section>
     </div>
   </main>;
